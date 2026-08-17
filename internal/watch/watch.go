@@ -1,6 +1,12 @@
 // Package watch is the work board a run is watched on.
 //
-// A run is given a budget: how many pieces of work it may begin at all.
+// A run is given a budget: how many pieces of work it may begin at all. Beginning a
+// piece of work therefore either hands back a span to close later, or it fails
+// because the budget is spent - and those are two different outcomes, so the failure
+// has to be dealt with before anything is done with the span. A span is only a span
+// once the beginning succeeded; arranging for it to be closed before that has been
+// established arranges to close nothing, which is not a tidy no-op but a read of a
+// span that was never handed out.
 //
 // Time here is counted in ticks rather than read off a clock, so a board's numbers
 // are the same on every run and on every machine.
@@ -58,6 +64,9 @@ func (s *Span) Name() string {
 }
 
 // Done closes the piece of work.
+//
+// A span is what Begin hands back when beginning succeeded, so closing one is a read
+// of the board it came from.
 func (s *Span) Done() {
 	s.board.close(s.name, s.at)
 }
@@ -101,12 +110,15 @@ func (b *Board) close(name string, at int) {
 }
 
 // Run runs one piece of work with the board watching.
+//
+// Beginning either succeeds and hands back a span, or fails; the failure is dealt
+// with first, and only a span that was actually handed out is arranged to be closed.
 func (b *Board) Run(name string, work func() error) error {
 	span, err := b.Begin(name)
-	defer span.Done()
 	if err != nil {
 		return err
 	}
+	defer span.Done()
 	return work()
 }
 
