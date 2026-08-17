@@ -101,9 +101,16 @@ func (b *Board) close(name string, at int) {
 }
 
 // Run runs one piece of work with the board watching.
+//
+// Beginning either hands back a span or fails, and these are two outcomes: the
+// failure has to be dealt with first, before there is a span to do anything with.
+// Closing a span that was never handed out is not a harmless no-op but a read off a
+// slip that was never made, so the close is arranged only where a span was handed back.
 func (b *Board) Run(name string, work func() error) error {
 	span, err := b.Begin(name)
-	defer span.Done()
+	if span != nil {
+		defer span.Done()
+	}
 	if err != nil {
 		return err
 	}
